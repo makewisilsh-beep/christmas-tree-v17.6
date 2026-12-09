@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-<title>Christmas Tree · v19.0 极光雪夜</title>
+<title>Christmas Tree · v20.0 极光雪夜 · 照片球</title>
 <meta name="description" content="An aurora-night 3D Christmas tree built with Three.js." />
 <style>
   :root{
@@ -60,6 +60,44 @@
     color:rgba(203,220,245,.30);
   }
 
+  /* 顶部赠送标题 */
+  .dedication{
+    position:fixed; top:clamp(14px,4.5vh,34px); left:0; right:0;
+    text-align:center; z-index:5; pointer-events:none; padding:0 20px;
+  }
+  .dedication span{
+    font-family:Georgia,"Times New Roman","Noto Serif SC",serif;
+    font-style:italic; font-weight:500;
+    font-size:clamp(18px,2.6vw,30px); letter-spacing:.08em;
+    color:#f2f9ff;
+    text-shadow:0 0 18px rgba(170,215,255,.40), 0 0 40px rgba(120,180,255,.20);
+  }
+
+  /* 上传按钮 */
+  #uploadBtn{
+    position:fixed; right:18px; bottom:18px; z-index:6;
+    display:inline-flex; align-items:center; gap:8px;
+    padding:10px 16px; border-radius:999px;
+    border:1px solid var(--stroke);
+    background:rgba(18,38,62,.62); backdrop-filter:blur(8px);
+    color:#e9f4ff; font-family:"Noto Sans SC",-apple-system,"Segoe UI",sans-serif;
+    font-size:13px; letter-spacing:.06em; cursor:pointer;
+    box-shadow:0 4px 18px rgba(0,0,0,.35);
+  }
+  #uploadBtn:hover{ background:rgba(34,62,96,.75); }
+  #fileInput{ display:none; }
+
+  /* 轻提示 */
+  #toast{
+    position:fixed; top:13vh; left:50%; transform:translateX(-50%);
+    z-index:7; padding:9px 18px; border-radius:999px;
+    background:rgba(16,34,56,.78); border:1px solid var(--stroke);
+    color:#eaf5ff; font-family:"Noto Sans SC",-apple-system,"Segoe UI",sans-serif;
+    font-size:13px; letter-spacing:.05em; pointer-events:none;
+    opacity:0; transition:opacity .25s ease; white-space:nowrap;
+  }
+  #toast.show{ opacity:1; }
+
   #fallback{
     position:fixed; inset:0; z-index:30; display:none;
     align-items:center; justify-content:center; flex-direction:column; gap:14px;
@@ -76,12 +114,18 @@
 <canvas id="scene"></canvas>
 <div class="vignette"></div>
 
+<div class="dedication"><span>to：ZHR</span></div>
+
 <div class="titlebar">
   <h1>Merry Christmas</h1>
   <p>Aurora Night</p>
 </div>
 
-<div class="hint">拖拽旋转 · 滚轮缩放 · 双击复位</div>
+<button id="uploadBtn">📷 上传照片</button>
+<input type="file" id="fileInput" accept="image/*" multiple />
+<div id="toast"></div>
+
+<div class="hint">拖拽旋转 · 滚轮缩放 · 双击复位 · 点击照片球可换图</div>
 
 <div id="fallback">
   <div class="t">🎄</div>
@@ -299,6 +343,40 @@ const DOT_TEX = circleTexture();
 const STAR_TEX = starTexture();
 const FLAKE_TEX = flakeTexture();
 
+/* 未上传照片时的占位贴图（柔光圆环 + 相机符号） */
+function photoPlaceholderTexture() {
+  const s = 128, c = document.createElement('canvas');
+  c.width = c.height = s;
+  const g = c.getContext('2d');
+  const cx = s / 2, cy = s / 2;
+
+  const fill = g.createRadialGradient(cx, cy, 0, cx, cy, s * 0.46);
+  fill.addColorStop(0, 'rgba(220,240,255,.20)');
+  fill.addColorStop(1, 'rgba(220,240,255,0)');
+  g.fillStyle = fill;
+  g.beginPath(); g.arc(cx, cy, s * 0.46, 0, TAU); g.fill();
+
+  g.strokeStyle = 'rgba(255,255,255,.62)';
+  g.lineWidth = 5;
+  g.beginPath(); g.arc(cx, cy, s * 0.38, 0, TAU); g.stroke();
+
+  g.strokeStyle = 'rgba(255,255,255,.85)';
+  g.lineWidth = 6;
+  g.lineCap = 'round';
+  /* 相机机身 */
+  g.beginPath();
+  g.moveTo(cx - 22, cy - 4);
+  g.lineTo(cx - 12, cy - 14);
+  g.lineTo(cx + 12, cy - 14);
+  g.lineTo(cx + 22, cy - 4);
+  g.stroke();
+  g.beginPath(); g.arc(cx, cy + 2, 10, 0, TAU); g.stroke();
+
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 /* ---------------- 场景容器 ---------------- */
 const root = new THREE.Group();
 scene.add(root);
@@ -470,6 +548,115 @@ for (let i = 0; i < 16; i++) {
   flake.position.set(Math.cos(angle) * rad, t * TREE_H, Math.sin(angle) * rad);
   root.add(flake);
 }
+
+/* ---------------- 照片球（15 个可上传图片） ---------------- */
+const PHOTO_N = 15;
+const PLACEHOLDER_TEX = photoPlaceholderTexture();
+const photoSlots = [];
+const photoGroup = new THREE.Group();
+root.add(photoGroup);
+
+for (let i = 0; i < PHOTO_N; i++) {
+  const t = 0.14 + (i / (PHOTO_N - 1)) * 0.72;
+  const angle = i * 2.399963 + 0.5;
+  const rad = TREE_R * Math.pow(1 - t, 0.92) * 1.07;
+  const spr = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: PLACEHOLDER_TEX, transparent: true, depthWrite: false
+  }));
+  spr.scale.set(1.35, 1.35, 1);
+  spr.position.set(Math.cos(angle) * rad, t * TREE_H, Math.sin(angle) * rad);
+  photoGroup.add(spr);
+  photoSlots.push({ spr, index: i, dataUrl: '', tex: null });
+}
+
+/* 把图片裁成圆形 256 缩略图，返回压缩 dataURL 与贴图 */
+function composePhoto(img) {
+  const s = 256, c = document.createElement('canvas');
+  c.width = c.height = s;
+  const g = c.getContext('2d');
+  const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+  const sc = Math.max(s / iw, s / ih);
+  const dw = iw * sc, dh = ih * sc;
+  g.save();
+  g.beginPath(); g.arc(s / 2, s / 2, s / 2 - 5, 0, TAU); g.clip();
+  g.drawImage(img, (s - dw) / 2, (s - dh) / 2, dw, dh);
+  g.restore();
+  g.strokeStyle = 'rgba(255,255,255,.88)';
+  g.lineWidth = 6;
+  g.beginPath(); g.arc(s / 2, s / 2, s / 2 - 5, 0, TAU); g.stroke();
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return { tex, dataUrl: c.toDataURL('image/jpeg', 0.82) };
+}
+
+const STORE_KEY = 'christmas-tree-v20-photos';
+function savePhotos() {
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(photoSlots.map(x => x.dataUrl))); } catch (e) {}
+}
+function applyPhoto(slot, dataUrl) {
+  const img = new Image();
+  img.onload = () => {
+    const { tex, dataUrl: saved } = composePhoto(img);
+    if (slot.tex) slot.tex.dispose();
+    slot.tex = tex;
+    slot.dataUrl = saved;
+    slot.spr.material.map = tex;
+    slot.spr.material.needsUpdate = true;
+    savePhotos();
+  };
+  img.onerror = () => toast('图片解析失败，请换一张试试');
+  img.src = dataUrl;
+}
+function restorePhotos() {
+  let arr = [];
+  try { arr = JSON.parse(localStorage.getItem(STORE_KEY) || '[]'); } catch (e) {}
+  arr.forEach((u, i) => { if (u && photoSlots[i]) applyPhoto(photoSlots[i], u); });
+}
+
+const fileInput = document.getElementById('fileInput');
+const uploadBtn = document.getElementById('uploadBtn');
+const toastEl = document.getElementById('toast');
+let toastTimer = null;
+let pendingSlot = null;
+function toast(msg) {
+  toastEl.textContent = msg;
+  toastEl.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+}
+
+function firstEmptySlot() {
+  return photoSlots.find(s => !s.dataUrl) || null;
+}
+
+function readFiles(files, slotHint) {
+  const list = Array.from(files || []).filter(f => /^image\//.test(f.type));
+  if (!list.length) { toast('请选择图片文件'); return; }
+  let slot = slotHint || firstEmptySlot();
+  let added = 0;
+  for (const file of list) {
+    if (!slot) { toast('照片已满（15 张）'); break; }
+    const target = slot;
+    const reader = new FileReader();
+    reader.onload = ev => applyPhoto(target, ev.target.result);
+    reader.readAsDataURL(file);
+    added++;
+    slot = photoSlots[photoSlots.indexOf(slot) + 1] || null;
+  }
+  if (added) { savePhotos(); toast(`已添加照片（${photoSlots.filter(x => x.dataUrl).length}/${PHOTO_N}）`); }
+}
+
+uploadBtn.addEventListener('click', () => {
+  const slot = firstEmptySlot();
+  pendingSlot = slot;
+  fileInput.click();
+});
+fileInput.addEventListener('change', () => {
+  readFiles(fileInput.files, pendingSlot);
+  fileInput.value = '';
+});
+
+restorePhotos();
 
 /* ---------------- 顶端星芒 ---------------- */
 const starMat = new THREE.SpriteMaterial({
@@ -688,6 +875,16 @@ let rotY = 0, rotX = 0, velY = 0, targetRotX = 0;
 let moved = 0;
 const autoSpeed = 0.0016;
 
+const raycaster = new THREE.Raycaster();
+const pointer = new THREE.Vector2();
+function pickPhoto(e) {
+  pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+  pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+  raycaster.setFromCamera(pointer, camera);
+  const hits = raycaster.intersectObjects(photoSlots.map(s => s.spr), false);
+  return hits.length ? photoSlots.find(s => s.spr === hits[0].object) : null;
+}
+
 canvas.addEventListener('pointerdown', e => {
   dragging = true; lastX = e.clientX; lastY = e.clientY; moved = 0;
   canvas.classList.add('dragging');
@@ -703,10 +900,15 @@ canvas.addEventListener('pointermove', e => {
   targetRotX = Math.max(-0.42, Math.min(0.42, targetRotX + dy * 0.0022));
 });
 const endDrag = e => {
+  if (!dragging) return;
   dragging = false;
   canvas.classList.remove('dragging');
   if (e && e.pointerId !== undefined && canvas.hasPointerCapture && canvas.hasPointerCapture(e.pointerId)) {
     canvas.releasePointerCapture(e.pointerId);
+  }
+  if (e && moved < 6) {
+    const slot = pickPhoto(e);
+    if (slot) { pendingSlot = slot; fileInput.click(); }
   }
 };
 canvas.addEventListener('pointerup', endDrag);
@@ -772,6 +974,11 @@ function animate() {
   for (const b of bells) {
     b.mesh.rotation.z = Math.sin(t * 1.1 + b.phase) * 0.13;
   }
+
+  photoSlots.forEach((s, i) => {
+    const k = 1 + Math.sin(t * 0.9 + i * 0.7) * 0.05;
+    s.spr.scale.set(1.35 * k, 1.35 * k, 1);
+  });
 
   for (const a of auroras) {
     a.mesh.position.x += Math.sin(t * 0.08 + a.phase) * dt * 0.35;
