@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-<title>Christmas Tree · v26.0 翡翠极光 · 自由缩放</title>
+<title>Christmas Tree · v27.0 六层塔树 · 翡翠极光</title>
 <meta name="description" content="An aurora-night 3D Christmas tree built with Three.js." />
 <style>
   :root{
@@ -488,6 +488,31 @@ scene.add(root);
 const TREE_H = 26;
 const TREE_R = 8.6;
 
+/* ---------------- 六层塔式树形（由小到大堆叠） ---------------- */
+const TIERS = 6;
+const TIER_STEP = TREE_H / TIERS;   // 每层高度
+const TIER_OVER = 1.16;             // 每层向上叠压的比例，层与层之间咬合
+const TIER_RATIO = 0.795;           // 上一层底半径 = 下一层 × 该系数
+const TIER_R = [];                  // 索引 0 = 最底层（最大）
+for (let i = 0; i < TIERS; i++) TIER_R.push(TREE_R * Math.pow(TIER_RATIO, i));
+
+function tierBaseY(i) { return i * TIER_STEP; }
+function tierTopY(i) { return Math.min(TREE_H, tierBaseY(i) + TIER_STEP * TIER_OVER); }
+function tierRadiusAt(i, y) {
+  const h = tierTopY(i) - tierBaseY(i);
+  if (h <= 0) return 0;
+  const lt = Math.max(0, Math.min(1, (y - tierBaseY(i)) / h));
+  return TIER_R[i] * Math.pow(1 - lt, 0.86);
+}
+/* 任意高度处的树体半径（取该高度所有层的最大轮廓） */
+function treeRadiusAt(y) {
+  let r = 0;
+  for (let i = 0; i < TIERS; i++) {
+    if (y >= tierBaseY(i) && y <= tierTopY(i)) r = Math.max(r, tierRadiusAt(i, y));
+  }
+  return r;
+}
+
 /* ---------------- 分散 / 重组 注册 ---------------- */
 const dispersables = [];
 function registerDispersable(points, { spread = 16, rise = 4 } = {}) {
@@ -506,24 +531,35 @@ function registerDispersable(points, { spread = 16, rise = 4 } = {}) {
   dispersables.push({ points, origin, scatter });
 }
 
-/* ---------------- 树体：白色闪钻点云 ---------------- */
+/* ---------------- 树体：白色闪钻点云（六层堆叠，外缘加密以加深轮廓） ---------------- */
 function buildShell({ count, size, opacity, hue, sat, light }) {
   const pos = new Float32Array(count * 3);
   const col = new Float32Array(count * 3);
   const color = new THREE.Color();
 
-  for (let i = 0; i < count; i++) {
-    const t = Math.pow(Math.random(), 1.4);
-    const y = t * TREE_H * 0.99;
-    const rad = TREE_R * Math.pow(1 - t, 0.95) * (0.82 + Math.random() * 0.18);
-    const a = Math.random() * Math.PI * 2;
+  /* 按每层侧面积分配粒子，底层最多 */
+  const weights = [];
+  let wsum = 0;
+  for (let i = 0; i < TIERS; i++) { const w = TIER_R[i] * 0.9 + 1; weights.push(w); wsum += w; }
 
-    pos[i * 3]     = Math.cos(a) * rad;
-    pos[i * 3 + 1] = y;
-    pos[i * 3 + 2] = Math.sin(a) * rad;
+  let idx = 0;
+  for (let i = 0; i < TIERS; i++) {
+    const n = (i === TIERS - 1) ? (count - idx) : Math.floor(count * weights[i] / wsum);
+    const y0 = tierBaseY(i), y1 = tierTopY(i);
+    for (let k = 0; k < n; k++) {
+      const y = y0 + Math.pow(Math.random(), 1.22) * (y1 - y0);
+      const edge = Math.pow(Math.random(), 0.34);       // 偏向外缘 → 轮廓更清楚
+      const rad = tierRadiusAt(i, y) * (0.58 + 0.42 * edge);
+      const a = Math.random() * TAU;
 
-    color.setHSL(hue + Math.random() * 0.05, sat, light + Math.random() * 0.10);
-    col[i * 3] = color.r; col[i * 3 + 1] = color.g; col[i * 3 + 2] = color.b;
+      pos[idx * 3]     = Math.cos(a) * rad;
+      pos[idx * 3 + 1] = y;
+      pos[idx * 3 + 2] = Math.sin(a) * rad;
+
+      color.setHSL(hue + Math.random() * 0.05, sat, Math.min(1, light + Math.random() * 0.08 + edge * 0.07));
+      col[idx * 3] = color.r; col[idx * 3 + 1] = color.g; col[idx * 3 + 2] = color.b;
+      idx++;
+    }
   }
 
   const geo = new THREE.BufferGeometry();
@@ -539,10 +575,84 @@ function buildShell({ count, size, opacity, hue, sat, light }) {
   return pts;
 }
 
+/* 每层底缘的亮环：把六层的分界与轮廓勾出来 */
+function buildTierRims() {
+  const perRing = 760;
+  const rings = TIERS * 2;
+  const pos = new Float32Array(perRing * rings * 3);
+  const col = new Float32Array(perRing * rings * 3);
+  const color = new THREE.Color();
+  let idx = 0;
+  for (let i = 0; i < TIERS; i++) {
+    for (let pass = 0; pass < 2; pass++) {
+      const y = tierBaseY(i) + pass * 0.42;
+      const rr = TIER_R[i] * (pass === 0 ? 1.0 : 0.965);
+      for (let k = 0; k < perRing; k++) {
+        const a = (k / perRing) * TAU + Math.random() * 0.01;
+        const jitter = 1 + (Math.random() - 0.5) * 0.014;
+        pos[idx * 3]     = Math.cos(a) * rr * jitter;
+        pos[idx * 3 + 1] = y + (Math.random() - 0.5) * 0.12;
+        pos[idx * 3 + 2] = Math.sin(a) * rr * jitter;
+        color.setHSL(0.57, 0.10, pass === 0 ? 0.99 : 0.86);
+        col[idx * 3] = color.r; col[idx * 3 + 1] = color.g; col[idx * 3 + 2] = color.b;
+        idx++;
+      }
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('color',    new THREE.BufferAttribute(col, 3));
+  const pts = new THREE.Points(geo, new THREE.PointsMaterial({
+    size: 0.19, map: DOT_TEX, vertexColors: true,
+    transparent: true, opacity: 0.68, depthWrite: false,
+    blending: THREE.AdditiveBlending, sizeAttenuation: true
+  }));
+  registerDispersable(pts, { spread: 15, rise: 3 });
+  return pts;
+}
+
+/* 每层底缘下方的软裙边：让分层看起来是有厚度的枝盘，而不是薄圆环 */
+function buildTierBrims() {
+  const perTier = 1100;
+  const pos = new Float32Array(perTier * TIERS * 3);
+  const col = new Float32Array(perTier * TIERS * 3);
+  const color = new THREE.Color();
+  let idx = 0;
+  for (let i = 0; i < TIERS; i++) {
+    const y0 = tierBaseY(i);
+    for (let k = 0; k < perTier; k++) {
+      const a = Math.random() * TAU;
+      const rj = 0.80 + Math.random() * 0.20;
+      const rad = TIER_R[i] * rj * (1 - Math.random() * 0.04);
+      /* 外缘下垂、内侧略抬：形成有厚度、微微下垂的枝层，而不是平板 */
+      const droop = 0.28 - 1.05 * rj;
+      pos[idx * 3]     = Math.cos(a) * rad;
+      pos[idx * 3 + 1] = y0 + droop + (Math.random() - 0.5) * 0.18;
+      pos[idx * 3 + 2] = Math.sin(a) * rad;
+      color.setHSL(0.57, 0.10, 0.62 + Math.random() * 0.26);
+      col[idx * 3] = color.r; col[idx * 3 + 1] = color.g; col[idx * 3 + 2] = color.b;
+      idx++;
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('color',    new THREE.BufferAttribute(col, 3));
+  const pts = new THREE.Points(geo, new THREE.PointsMaterial({
+    size: 0.12, map: DOT_TEX, vertexColors: true,
+    transparent: true, opacity: 0.55, depthWrite: false,
+    blending: THREE.AdditiveBlending, sizeAttenuation: true
+  }));
+  registerDispersable(pts, { spread: 15, rise: 3 });
+  return pts;
+}
+
 /* 主闪钻层：白中泛冰蓝 */
-root.add(buildShell({ count: 13000, size: 0.17, opacity: 0.86, hue: 0.58, sat: 0.16, light: 0.74 }));
+root.add(buildShell({ count: 19000, size: 0.19, opacity: 0.95, hue: 0.58, sat: 0.16, light: 0.78 }));
 /* 霜白碎钻层 */
-root.add(buildShell({ count: 3000,  size: 0.13, opacity: 0.42, hue: 0.58, sat: 0.06, light: 0.92 }));
+root.add(buildShell({ count: 3400,  size: 0.13, opacity: 0.44, hue: 0.58, sat: 0.06, light: 0.92 }));
+/* 六层分界亮环 + 层下软裙边 */
+root.add(buildTierRims());
+root.add(buildTierBrims());
 
 /* ---------------- 螺旋花环 ---------------- */
 function buildSpiral({ count, turns, height, radius, hueFrom, hueTo, sat, light, startAngle, wobble, size, opacity, rScale }) {
@@ -553,8 +663,7 @@ function buildSpiral({ count, turns, height, radius, hueFrom, hueTo, sat, light,
   for (let i = 0; i < count; i++) {
     const t = i / (count - 1);
     const y = t * height;
-    const taper = Math.pow(1 - t, 0.92);
-    const rad = radius * taper * (rScale + (Math.random() - 0.5) * wobble);
+    const rad = treeRadiusAt(y) * (rScale + (Math.random() - 0.5) * wobble);
     const angle = startAngle + t * turns * TAU + (Math.random() - 0.5) * 0.08;
 
     pos[i * 3]     = Math.cos(angle) * rad;
@@ -600,7 +709,7 @@ const ballGeo = new THREE.SphereGeometry(0.16, 12, 12);
 for (let i = 0; i < 70; i++) {
   const t = Math.pow(Math.random(), 0.85);
   const y = t * TREE_H * 0.97 + 0.4;
-  const rad = TREE_R * Math.pow(1 - t, 0.92) * 0.99;
+  const rad = treeRadiusAt(y) * 0.99;
   const angle = Math.random() * Math.PI * 2;
   const color = ORNAMENT_COLORS[(Math.random() * ORNAMENT_COLORS.length) | 0];
 
@@ -653,7 +762,7 @@ const bells = [];
 for (let i = 0; i < 9; i++) {
   const t = 0.16 + (i / 8) * 0.66;
   const angle = i * 2.399963 + 0.9;
-  const rad = TREE_R * Math.pow(1 - t, 0.92) * 1.04;
+  const rad = treeRadiusAt(t * TREE_H) * 1.04;
   const bell = makeBell(0.95 + Math.random() * 0.35);
   bell.position.set(Math.cos(angle) * rad, t * TREE_H, Math.sin(angle) * rad);
   root.add(bell);
@@ -681,7 +790,7 @@ function makeGift(color) {
 for (let i = 0; i < 12; i++) {
   const t = 0.12 + (i / 11) * 0.72;
   const angle = i * 2.399963 + 1.7;
-  const rad = TREE_R * Math.pow(1 - t, 0.92) * 1.06;
+  const rad = treeRadiusAt(t * TREE_H) * 1.06;
   const color = GIFT_COLORS[i % GIFT_COLORS.length];
   const gift = makeGift(color);
   const s = 0.62 + Math.random() * 0.34;
@@ -697,7 +806,7 @@ const flakes = [];
 for (let i = 0; i < 16; i++) {
   const t = 0.18 + Math.random() * 0.62;
   const angle = Math.random() * TAU;
-  const rad = TREE_R * Math.pow(1 - t, 0.92) * 1.05;
+  const rad = treeRadiusAt(t * TREE_H) * 1.05;
   const flake = new THREE.Sprite(new THREE.SpriteMaterial({
     map: FLAKE_TEX, color: 0xffffff, transparent: true, opacity: 0.62,
     blending: THREE.AdditiveBlending, depthWrite: false
@@ -719,7 +828,7 @@ root.add(photoGroup);
 for (let i = 0; i < PHOTO_N; i++) {
   const t = 0.14 + (i / (PHOTO_N - 1)) * 0.72;
   const angle = i * 2.399963 + 0.5;
-  const rad = TREE_R * Math.pow(1 - t, 0.92) * 1.07;
+  const rad = treeRadiusAt(t * TREE_H) * 1.07;
   const spr = new THREE.Sprite(new THREE.SpriteMaterial({
     map: PLACEHOLDER_TEX, transparent: true, depthWrite: false
   }));
