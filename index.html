@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-<title>Christmas Tree · v23.0 北极极光 · 落雪围树 · 照片管理</title>
+<title>Christmas Tree · v24.0 实拍极光 · 无阴影地面 · 大范围落雪</title>
 <meta name="description" content="An aurora-night 3D Christmas tree built with Three.js." />
 <style>
   :root{
@@ -13,10 +13,7 @@
   *{ box-sizing:border-box; }
   html,body{
     margin:0; padding:0; height:100%; overflow:hidden;
-    background:
-      radial-gradient(120% 62% at 28% 0%, rgba(52,211,153,.24) 0%, rgba(45,212,191,.10) 34%, rgba(0,0,0,0) 72%),
-      radial-gradient(120% 62% at 74% 4%, rgba(167,139,250,.22) 0%, rgba(56,189,248,.09) 38%, rgba(0,0,0,0) 74%),
-      linear-gradient(180deg, #0a1d33 0%, #071526 38%, #040c18 70%, #020710 100%);
+    background:#040d1a;
     color:#e9eef7;
     font-family:"Noto Serif SC","Songti SC","Source Han Serif SC",Georgia,"Times New Roman",serif;
     -webkit-font-smoothing:antialiased;
@@ -212,7 +209,7 @@ try {
 }
 
 /* =========================================================
-   christmas-tree v23.0 · 北极极光 · 落雪围树 · 照片管理
+   christmas-tree v24.0 · 实拍极光背景 · 去地面阴影 · 大范围落雪
    白色闪钻点云树体 + 亮白螺旋花环 + 金铃铛 + 彩球 + 雪花 + 礼物盒
    + 北极极光背景 + 远山 + 冰面光环 + 星芒粒子 + 飘雪 + 地面积雪
    ========================================================= */
@@ -234,6 +231,36 @@ const CAM_HOME = { dist: 52, height: 13.5, lookY: 13.5 };
 let camDist = CAM_HOME.dist;
 camera.position.set(0, CAM_HOME.height, CAM_HOME.dist);
 camera.lookAt(0, CAM_HOME.lookY, 0);
+
+/* ---------------- 极光背景板：使用实拍极光图铺满画面（cover 裁切，不变形） ---------------- */
+const BG_URL = 'https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/Q4AxbqMTYo1G8dxEq0zct3oCn6g';
+const BG_DIST = 96;            // 背景板距相机的深度
+const BG_ASPECT = 2380 / 780;  // 原图宽高比
+const bgTex = new THREE.TextureLoader().load(BG_URL,
+  () => {
+    bgTex.needsUpdate = true;
+    if (typeof composer !== 'undefined') { try { composer.render(); } catch (e) {} }
+  });
+bgTex.colorSpace = THREE.SRGBColorSpace;
+const bgMat = new THREE.MeshBasicMaterial({
+  map: bgTex, color: 0x5a6572, fog: false, depthWrite: false, depthTest: false, toneMapped: false
+});
+const bgPlane = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), bgMat);
+bgPlane.position.set(0, CAM_HOME.lookY, CAM_HOME.dist - BG_DIST);
+bgPlane.renderOrder = -10;
+scene.add(bgPlane);
+
+function fitBackdrop() {
+  const vFov = camera.fov * Math.PI / 180;
+  const h = 2 * BG_DIST * Math.tan(vFov / 2) * 1.06;  // 略放大，避免缩放时露边
+  const w = h * camera.aspect;
+  bgPlane.scale.set(w, h, 1);
+  /* cover：按宽度裁切，保持原图比例 */
+  const viewAspect = camera.aspect;
+  const rx = Math.min(1, viewAspect / BG_ASPECT);
+  bgTex.repeat.set(rx, 1);
+  bgTex.offset.set((1 - rx) / 2, 0);
+}
 
 /* ---------------- 贴图 ---------------- */
 function circleTexture() {
@@ -887,25 +914,7 @@ const starParticles = new THREE.Points(spGeo, starParticleMat);
 starParticles.position.set(0, TREE_H + 1.15, 0);
 root.add(starParticles);
 
-/* ---------------- 极光背景（不随拖拽旋转） ---------------- */
-const auroras = [];
-const auroraTex = auroraTexture();
-const AURORA_SPOTS = [
-  { x: -10, y: 32, z: -34, scale: [78, 19], opacity: 0.34, phase: 0 },
-  { x:  12, y: 34, z: -36, scale: [70, 16], opacity: 0.26, phase: 1.6 },
-  { x:   0, y: 28, z: -38, scale: [86, 15], opacity: 0.20, phase: 3.1 }
-];
-AURORA_SPOTS.forEach(sp => {
-  const m = new THREE.SpriteMaterial({
-    map: auroraTex, transparent: true, opacity: sp.opacity,
-    blending: THREE.AdditiveBlending, depthWrite: false
-  });
-  const a = new THREE.Sprite(m);
-  a.position.set(sp.x, sp.y, sp.z);
-  a.scale.set(sp.scale[0], sp.scale[1], 1);
-  scene.add(a);
-  auroras.push({ mesh: a, phase: sp.phase });
-});
+/* ---------------- 极光背景：使用实拍极光图（CSS 背景），此处不再叠加 3D 色带 ---------------- */
 
 /* ---------------- 远山剪影 ---------------- */
 function makeRidge(z, baseY, color, peak, opacity) {
@@ -925,45 +934,14 @@ function makeRidge(z, baseY, color, peak, opacity) {
 scene.add(makeRidge(-28, -1.0, 0x16293f, 4.5, 0.9));
 scene.add(makeRidge(-23, -1.0, 0x1c3450, 3.0, 0.75));
 
-/* ---------------- 冰面与光环 ---------------- */
-const floor = new THREE.Mesh(
-  new THREE.CircleGeometry(17, 64),
-  new THREE.MeshBasicMaterial({ color: 0x0a1626, transparent: true, opacity: 0.85, depthWrite: false })
-);
-floor.rotation.x = -Math.PI / 2;
-floor.position.y = -1.0;
-scene.add(floor);
-
-const ringMat = [];
-for (let k = 0; k < 5; k++) {
-  const inner = 1.4 + k * 1.9;
-  const outer = inner + 0.32;
-  const mat = new THREE.MeshBasicMaterial({
-    color: 0x9fd8ff, transparent: true,
-    opacity: Math.max(0.05, 0.22 - k * 0.035),
-    blending: THREE.AdditiveBlending, depthWrite: false
-  });
-  const ring = new THREE.Mesh(new THREE.RingGeometry(inner, outer, 72), mat);
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.y = -0.95 - k * 0.02;
-  scene.add(ring);
-  ringMat.push(mat);
-}
-
-const groundGlow = new THREE.Sprite(new THREE.SpriteMaterial({
-  map: DOT_TEX, color: 0x5fbfe8, transparent: true, opacity: 0.09,
-  blending: THREE.AdditiveBlending, depthWrite: false
-}));
-groundGlow.position.set(0, -2.0, 0);
-groundGlow.scale.set(40, 12, 1);
-scene.add(groundGlow);
+/* ---------------- 冰面与光环：已移除（不保留树下的圆形阴影） ---------------- */
 
 /* ---------------- 地面积雪：随时间铺满树周围一圈 ---------------- */
-const SNOW_FILL_N = 700;
+const SNOW_FILL_N = 1000;
 const settlePos = new Float32Array(SNOW_FILL_N * 3);
 for (let i = 0; i < SNOW_FILL_N; i++) {
   const ang = Math.random() * TAU;
-  const rad = 6.0 + Math.pow(Math.random(), 0.6) * 9.5;
+  const rad = 5.5 + Math.pow(Math.random(), 0.55) * 14.5;
   settlePos[i * 3]     = Math.cos(ang) * rad;
   settlePos[i * 3 + 1] = -0.82 + Math.random() * 0.18;
   settlePos[i * 3 + 2] = Math.sin(ang) * rad;
@@ -978,13 +956,7 @@ const settleMat = new THREE.PointsMaterial({
 const settlePts = new THREE.Points(settleGeo, settleMat);
 scene.add(settlePts);
 
-const snowDisc = new THREE.Mesh(
-  new THREE.CircleGeometry(15.5, 64),
-  new THREE.MeshBasicMaterial({ color: 0xcfe6f5, transparent: true, opacity: 0, depthWrite: false })
-);
-snowDisc.rotation.x = -Math.PI / 2;
-snowDisc.position.y = -0.93;
-scene.add(snowDisc);
+/* 积雪贴地闪光（不再铺白色圆盘，避免树下一圈阴影/光罩） */
 
 /* ---------------- 冷色光斑 ---------------- */
 const BOKEH_N = 90;
@@ -1010,10 +982,11 @@ function makeSnow(count, size, opacity, spreadY) {
   const pos = new Float32Array(count * 3);
   const vel = new Float32Array(count);
   const ph  = new Float32Array(count);
+  const SPREAD = 112;
   for (let i = 0; i < count; i++) {
-    pos[i * 3]     = (Math.random() - 0.5) * 66;
-    pos[i * 3 + 1] = Math.random() * spreadY - 4;
-    pos[i * 3 + 2] = (Math.random() - 0.5) * 66;
+    pos[i * 3]     = (Math.random() - 0.5) * SPREAD;
+    pos[i * 3 + 1] = Math.random() * spreadY - 8;
+    pos[i * 3 + 2] = (Math.random() - 0.5) * SPREAD;
     vel[i] = 0.9 + Math.random() * 2.0;
     ph[i]  = Math.random() * TAU;
   }
@@ -1024,12 +997,12 @@ function makeSnow(count, size, opacity, spreadY) {
     transparent: true, opacity, depthWrite: false,
     blending: THREE.AdditiveBlending, sizeAttenuation: true
   }));
-  pts.userData = { vel, ph, spreadY };
+  pts.userData = { vel, ph, spreadY, SPREAD };
   scene.add(pts);
   return pts;
 }
-const snowNear = makeSnow(1100, 0.28, 0.60, 58);
-const snowFar  = makeSnow(900,  0.15, 0.32, 62);
+const snowNear = makeSnow(1500, 0.28, 0.60, 62);
+const snowFar  = makeSnow(1200, 0.15, 0.32, 66);
 
 /* ---------------- 泛光后处理 ---------------- */
 const composer = new EffectComposer(renderer);
@@ -1125,6 +1098,7 @@ function resize() {
   composer.setPixelRatio(dpr);
   composer.setSize(w, h);
   starParticleMat.uniforms.uPixelRatio.value = dpr;
+  fitBackdrop();
 }
 window.addEventListener('resize', resize);
 
@@ -1201,11 +1175,6 @@ function animate() {
     s.spr.material.opacity = 1;
   });
 
-  for (const a of auroras) {
-    a.mesh.position.x += Math.sin(t * 0.08 + a.phase) * dt * 0.35;
-    a.mesh.material.rotation = Math.sin(t * 0.10 + a.phase) * 0.05;
-  }
-
   const bp = bokeh.geometry.attributes.position.array;
   for (let i = 0; i < BOKEH_N; i++) {
     bp[i * 3 + 1] += Math.sin(t * 0.25 + bokehPhase[i]) * dt * 0.22;
@@ -1213,9 +1182,9 @@ function animate() {
   }
   bokeh.geometry.attributes.position.needsUpdate = true;
 
-  for (let k = 0; k < ringMat.length; k++) {
-    ringMat[k].opacity = Math.max(0.05, 0.20 - k * 0.032 + Math.sin(t * 1.2 + k) * 0.025);
-  }
+  /* 积雪闪光随时间逐渐铺满树周围 */
+  const snowEase = 1 - Math.pow(1 - Math.min(1, t / 70), 3);
+  settleMat.opacity = 0.85 * snowEase;
 
   for (const layer of [snowNear, snowFar]) {
     const arr = layer.geometry.attributes.position.array;
@@ -1225,19 +1194,17 @@ function animate() {
       const iy = i * 3 + 1;
       arr[iy] -= vel[i] * dt * 1.35;
       arr[i * 3] += Math.sin(t * 0.55 + ph[i]) * dt * 0.5;
-      if (arr[iy] < -5) {
+      if (arr[iy] < -9) {
         arr[iy] = spreadY - 4;
-        arr[i * 3] = (Math.random() - 0.5) * 66;
-        arr[i * 3 + 2] = (Math.random() - 0.5) * 66;
+        arr[i * 3] = (Math.random() - 0.5) * layer.userData.SPREAD;
+        arr[i * 3 + 2] = (Math.random() - 0.5) * layer.userData.SPREAD;
       }
     }
     layer.geometry.attributes.position.needsUpdate = true;
   }
 
   /* 地面积雪随时间逐渐铺满树周围一圈 */
-  const snowEase = 1 - Math.pow(1 - Math.min(1, t / 70), 3);
-  snowDisc.material.opacity = 0.34 * snowEase;
-  settleMat.opacity = 0.85 * snowEase;
+  /* （snowEase 与 settleMat.opacity 已在上方更新） */
 
   camera.position.x += (0 - camera.position.x) * 0.08;
   camera.position.z += (camDist - camera.position.z) * 0.08;
