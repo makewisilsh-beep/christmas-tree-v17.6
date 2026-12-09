@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-<title>Christmas Tree · v21.0 极光雪夜 · 照片球 · 分散重组</title>
+<title>Christmas Tree · v22.0 极光雪夜 · 礼物盒 · 照片放大</title>
 <meta name="description" content="An aurora-night 3D Christmas tree built with Three.js." />
 <style>
   :root{
@@ -100,6 +100,33 @@
   }
   #toast.show{ opacity:1; }
 
+  /* 照片放大查看器 */
+  #viewer{
+    position:fixed; inset:0; z-index:20; display:none;
+    align-items:center; justify-content:center; flex-direction:column; gap:16px;
+  }
+  #viewerMask{
+    position:absolute; inset:0; background:rgba(2,8,16,.78); backdrop-filter:blur(6px);
+  }
+  #viewerImg{
+    position:relative; max-width:min(78vw, 560px); max-height:74vh;
+    border-radius:18px; border:3px solid rgba(255,255,255,.85);
+    box-shadow:0 0 40px rgba(150,215,255,.35), 0 18px 50px rgba(0,0,0,.5);
+    object-fit:contain; background:#061022;
+  }
+  .viewer-actions{
+    position:relative; display:flex; gap:12px;
+  }
+  .viewer-actions button{
+    display:inline-flex; align-items:center; gap:8px;
+    padding:10px 18px; border-radius:999px; cursor:pointer;
+    border:1px solid var(--stroke);
+    background:rgba(18,38,62,.72); backdrop-filter:blur(8px);
+    color:#e9f4ff; font-family:"Noto Sans SC",-apple-system,"Segoe UI",sans-serif;
+    font-size:13px; letter-spacing:.06em;
+  }
+  .viewer-actions button:hover{ background:rgba(34,62,96,.85); }
+
   #fallback{
     position:fixed; inset:0; z-index:30; display:none;
     align-items:center; justify-content:center; flex-direction:column; gap:14px;
@@ -128,7 +155,16 @@
 <input type="file" id="fileInput" accept="image/*" multiple />
 <div id="toast"></div>
 
-<div class="hint">拖拽旋转 · 滚轮缩放 · 双击复位 · 点击照片球可换图 · 按钮可分散/重组</div>
+<div id="viewer">
+  <div id="viewerMask"></div>
+  <img id="viewerImg" alt="照片" />
+  <div class="viewer-actions">
+    <button id="viewerReplace">📷 更换照片</button>
+    <button id="viewerClose">✕ 关闭</button>
+  </div>
+</div>
+
+<div class="hint">拖拽旋转 · 滚轮缩放 · 双击复位 · 点击照片球放大查看 · 按钮可分散/重组</div>
 
 <div id="fallback">
   <div class="t">🎄</div>
@@ -167,8 +203,8 @@ try {
 }
 
 /* =========================================================
-   christmas-tree v21.0 · 极光雪夜 · 分散/重组
-   白色闪钻点云树体 + 亮白螺旋花环 + 金铃铛 + 彩球 + 雪花
+   christmas-tree v22.0 · 极光雪夜 · 礼物盒 · 照片放大
+   白色闪钻点云树体 + 亮白螺旋花环 + 金铃铛 + 彩球 + 雪花 + 礼物盒
    + 极光背景 + 远山 + 冰面光环 + 星芒粒子 + 飘雪
    ========================================================= */
 
@@ -559,6 +595,38 @@ for (let i = 0; i < 9; i++) {
   bells.push({ mesh: bell, phase: Math.random() * TAU, baseScale: bell.scale.x });
 }
 
+/* ---------------- 五颜六色礼物盒 ---------------- */
+const GIFT_COLORS = [0xff5560, 0xffc95c, 0x6ec8f5, 0x6ee7a8, 0xb98cff, 0xff8fc0, 0xf2fbff];
+const gifts = [];
+function makeGift(color) {
+  const g = new THREE.Group();
+  const boxMat = new THREE.MeshBasicMaterial({ color, toneMapped: false });
+  const ribMat = new THREE.MeshBasicMaterial({ color: 0xfff3d6, toneMapped: false });
+  const box = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5), boxMat);
+  g.add(box);
+  const ribV = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.52, 0.52), ribMat);
+  g.add(ribV);
+  const ribH = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.13, 0.52), ribMat);
+  g.add(ribH);
+  const bow = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 10), ribMat);
+  bow.position.y = 0.30;
+  g.add(bow);
+  return g;
+}
+for (let i = 0; i < 12; i++) {
+  const t = 0.12 + (i / 11) * 0.72;
+  const angle = i * 2.399963 + 1.7;
+  const rad = TREE_R * Math.pow(1 - t, 0.92) * 1.06;
+  const color = GIFT_COLORS[i % GIFT_COLORS.length];
+  const gift = makeGift(color);
+  const s = 0.62 + Math.random() * 0.34;
+  gift.scale.setScalar(s);
+  gift.position.set(Math.cos(angle) * rad, t * TREE_H, Math.sin(angle) * rad);
+  gift.rotation.y = Math.random() * TAU;
+  root.add(gift);
+  gifts.push({ mesh: gift, baseScale: s, phase: Math.random() * TAU });
+}
+
 /* ---------------- 树上雪花晶体 ---------------- */
 const flakes = [];
 for (let i = 0; i < 16; i++) {
@@ -627,6 +695,7 @@ function applyPhoto(slot, dataUrl) {
     if (slot.tex) slot.tex.dispose();
     slot.tex = tex;
     slot.dataUrl = saved;
+    slot.rawUrl = dataUrl;
     slot.spr.material.map = tex;
     slot.spr.material.needsUpdate = true;
     savePhotos();
@@ -682,6 +751,32 @@ fileInput.addEventListener('change', () => {
   readFiles(fileInput.files, pendingSlot);
   fileInput.value = '';
 });
+
+/* ---------------- 照片放大查看器 ---------------- */
+const viewer = document.getElementById('viewer');
+const viewerImg = document.getElementById('viewerImg');
+const viewerClose = document.getElementById('viewerClose');
+const viewerReplace = document.getElementById('viewerReplace');
+let viewerSlot = null;
+
+function openViewer(slot) {
+  if (!slot.dataUrl) { toast('这颗照片球还没有照片，先点右下角上传'); return; }
+  viewerSlot = slot;
+  viewerImg.src = slot.rawUrl || slot.dataUrl;
+  viewer.style.display = 'flex';
+}
+function closeViewer() {
+  viewer.style.display = 'none';
+  viewerSlot = null;
+}
+viewerClose.addEventListener('click', closeViewer);
+document.getElementById('viewerMask').addEventListener('click', closeViewer);
+viewerReplace.addEventListener('click', () => {
+  if (!viewerSlot) return;
+  pendingSlot = viewerSlot;
+  fileInput.click();
+});
+window.addEventListener('keydown', e => { if (e.key === 'Escape') closeViewer(); });
 
 restorePhotos();
 
@@ -945,7 +1040,7 @@ const endDrag = e => {
   }
   if (e && moved < 6) {
     const slot = pickPhoto(e);
-    if (slot) { pendingSlot = slot; fileInput.click(); }
+    if (slot) openViewer(slot);
   }
 };
 canvas.addEventListener('pointerup', endDrag);
@@ -1030,6 +1125,11 @@ function animate() {
     b.mesh.scale.setScalar(b.baseScale * (0.35 + 0.65 * vis));
   }
 
+  for (const g of gifts) {
+    g.mesh.rotation.y += 0.004;
+    g.mesh.scale.setScalar(g.baseScale * (0.35 + 0.65 * vis));
+  }
+
   for (const f of flakes) {
     f.spr.material.opacity = f.baseOpacity * vis;
     f.spr.scale.setScalar(f.base * (0.4 + 0.6 * vis));
@@ -1037,8 +1137,9 @@ function animate() {
 
   photoSlots.forEach((s, i) => {
     const k = 1 + Math.sin(t * 0.9 + i * 0.7) * 0.05;
-    s.spr.scale.set(1.35 * k * vis, 1.35 * k * vis, 1);
-    s.spr.material.opacity = vis;
+    const big = 1 + 0.18 * dispE;   /* 分散时照片略微放大、保持可见 */
+    s.spr.scale.set(1.35 * k * big, 1.35 * k * big, 1);
+    s.spr.material.opacity = 1;
   });
 
   for (const a of auroras) {
