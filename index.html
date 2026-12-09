@@ -777,6 +777,7 @@ viewerReplace.addEventListener('click', () => {
   fileInput.click();
 });
 window.addEventListener('keydown', e => { if (e.key === 'Escape') closeViewer(); });
+window.__xmas = { photoSlots, camera, openViewer, THREE };
 
 restorePhotos();
 
