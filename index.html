@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-<title>Christmas Tree · v28.0 瘦长锥面 · 翡翠极光</title>
+<title>Christmas Tree · v29.0 层次锥面 · 水面涟漪</title>
 <meta name="description" content="An aurora-night 3D Christmas tree built with Three.js." />
 <style>
   :root{
@@ -196,7 +196,7 @@
   </div>
 </div>
 
-<div class="hint">拖拽旋转 · 滚轮/双指/按钮缩放 · 双击复位 · 点击照片球放大查看 · 按钮可分散/重组</div>
+<div class="hint">拖拽旋转 · 滚轮/双指/按钮缩放 · 双击复位 · 点击照片球放大查看 · 点水面起涟漪 · 按钮可分散/重组</div>
 
 <div id="fallback">
   <div class="t">🎄</div>
@@ -253,7 +253,7 @@ const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2(0x050d1c, 0.012);
 
 const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 400);
-const CAM_HOME = { dist: 52, height: 13.5, lookY: 13.5 };
+const CAM_HOME = { dist: 52, height: 19.0, lookY: 10.5 };
 let camDist = CAM_HOME.dist;
 camera.position.set(0, CAM_HOME.height, CAM_HOME.dist);
 camera.lookAt(0, CAM_HOME.lookY, 0);
@@ -486,13 +486,13 @@ const root = new THREE.Group();
 scene.add(root);
 
 const TREE_H = 26;
-const TREE_R = 6.6;   // 收窄：贴近参考图那种瘦高锥形
+const TREE_R = 7.8;   // 收窄：贴近参考图那种瘦高锥形
 
 /* ---------------- 六层树形：整体沿参考图的瘦长锥面，每层底部带一点外扩 ---------------- */
 const TIERS = 6;
 const TIER_STEP = TREE_H / TIERS;   // 每层高度
-const FLARE = 0.055;                // 每层基部外扩幅度（形成层与层的“裙边”）
-const FLARE_DECAY = 4.4;            // 外扩向层顶衰减的速度
+const FLARE = 0.115;                // 每层基部外扩幅度（形成层与层的“裙边”）
+const FLARE_DECAY = 3.6;            // 外扩向层顶衰减的速度
 
 /* 参考图的母轮廓：一整个瘦长圆锥 */
 function coneRadiusAt(y) {
@@ -606,8 +606,8 @@ function buildTierRims() {
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('color',    new THREE.BufferAttribute(col, 3));
   const pts = new THREE.Points(geo, new THREE.PointsMaterial({
-    size: 0.15, map: DOT_TEX, vertexColors: true,
-    transparent: true, opacity: 0.40, depthWrite: false,
+    size: 0.17, map: DOT_TEX, vertexColors: true,
+    transparent: true, opacity: 0.62, depthWrite: false,
     blending: THREE.AdditiveBlending, sizeAttenuation: true
   }));
   registerDispersable(pts, { spread: 15, rise: 3 });
@@ -641,8 +641,8 @@ function buildTierBrims() {
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('color',    new THREE.BufferAttribute(col, 3));
   const pts = new THREE.Points(geo, new THREE.PointsMaterial({
-    size: 0.12, map: DOT_TEX, vertexColors: true,
-    transparent: true, opacity: 0.55, depthWrite: false,
+    size: 0.13, map: DOT_TEX, vertexColors: true,
+    transparent: true, opacity: 0.60, depthWrite: false,
     blending: THREE.AdditiveBlending, sizeAttenuation: true
   }));
   registerDispersable(pts, { spread: 15, rise: 3 });
@@ -1080,6 +1080,84 @@ const settleMat = new THREE.PointsMaterial({
 const settlePts = new THREE.Points(settleGeo, settleMat);
 scene.add(settlePts);
 
+/* ---------------- 树底水面与可交互涟漪 ---------------- */
+const WATER_Y = -1.05;
+const RIPPLE_N = 6;
+const waterUniforms = {
+  uTime: { value: 0 },
+  uRipples: { value: Array.from({ length: RIPPLE_N }, () => new THREE.Vector3(0, 0, -100)) }
+};
+const waterMat = new THREE.ShaderMaterial({
+  uniforms: waterUniforms,
+  transparent: true, depthWrite: false,
+  blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+  vertexShader: `
+    varying vec2 vP;
+    void main() {
+      vP = position.xy;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: `
+    uniform float uTime;
+    uniform vec3 uRipples[${RIPPLE_N}];
+    varying vec2 vP;
+
+    float ring(vec2 p, vec2 c, float t0) {
+      float age = uTime - t0;
+      if (age < 0.0 || age > 9.0) return 0.0;
+      float d = length(p - c);
+      float x = d - age * 5.2;
+      float band = exp(-x * x * 0.45);
+      float decay = exp(-age * 0.38) * (1.0 - smoothstep(8.0, 32.0, d));
+      return sin(x * 3.4) * band * decay;
+    }
+
+    void main() {
+      vec2 p = vP;
+      float r = length(p);
+      float edge = 1.0 - smoothstep(9.0, 30.0, r);
+
+      float w = 0.0;
+      for (int i = 0; i < ${RIPPLE_N}; i++) w += ring(p, uRipples[i].xy, uRipples[i].z) * 0.9;
+      /* 树底持续同心涟漪：不断从树干向外扩散 */
+      for (int k = 0; k < 2; k++) {
+        float per = 6.2 + float(k) * 2.4;
+        float t0 = uTime - mod(uTime + float(k) * 2.1, per);
+        w += ring(p, vec2(0.0), t0) * 0.38;
+      }
+
+      float amp = abs(w);
+      float sheen = exp(-r * r * 0.0032) * (0.10 + 0.045 * sin(uTime * 0.5 - r * 0.22));
+      vec3 col = mix(vec3(0.66, 0.90, 1.00), vec3(0.36, 0.95, 0.86), 0.5 + 0.5 * sin(r * 0.11 - uTime * 0.30));
+      col = mix(col, vec3(0.90, 0.96, 1.0), clamp(amp * 0.7, 0.0, 0.55));
+      float a = (amp * 0.72 + sheen) * edge;
+      if (a < 0.004) discard;
+      gl_FragColor = vec4(col, a);
+    }
+  `
+});
+const water = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), waterMat);
+water.rotation.x = -Math.PI / 2;
+water.position.y = WATER_Y;
+scene.add(water);
+
+let rippleIdx = 0;
+const waterRaycaster = new THREE.Raycaster();
+const waterNdc = new THREE.Vector2();
+function spawnRipple(clientX, clientY) {
+  waterNdc.x = (clientX / window.innerWidth) * 2 - 1;
+  waterNdc.y = -(clientY / window.innerHeight) * 2 + 1;
+  waterRaycaster.setFromCamera(waterNdc, camera);
+  const hit = waterRaycaster.intersectObject(water, false)[0];
+  if (!hit) return false;
+  const local = water.worldToLocal(hit.point.clone());
+  rippleIdx = (rippleIdx + 1) % RIPPLE_N;
+  waterUniforms.uRipples.value[rippleIdx].set(local.x, local.y, waterUniforms.uTime.value);
+  try { composer.render(); } catch (e) {}
+  return true;
+}
+
 /* 积雪贴地闪光（不再铺白色圆盘，避免树下一圈阴影/光罩） */
 
 /* ---------------- 冷色光斑 ---------------- */
@@ -1237,6 +1315,7 @@ const endDrag = e => {
   if (e && moved < 6 && pointers.size === 0) {
     const slot = pickPhoto(e);
     if (slot) openViewer(slot);
+    else spawnRipple(e.clientX, e.clientY);
   }
 };
 canvas.addEventListener('pointerup', endDrag);
@@ -1355,6 +1434,9 @@ function animate() {
   /* 积雪闪光随时间逐渐铺满树周围 */
   const snowEase = 1 - Math.pow(1 - Math.min(1, t / 70), 3);
   settleMat.opacity = 0.85 * snowEase;
+
+  /* 水面涟漪推进 */
+  waterUniforms.uTime.value = t;
 
   for (const layer of [snowNear, snowFar]) {
     const arr = layer.geometry.attributes.position.array;
