@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-<title>Christmas Tree · v27.0 六层塔树 · 翡翠极光</title>
+<title>Christmas Tree · v28.0 瘦长锥面 · 翡翠极光</title>
 <meta name="description" content="An aurora-night 3D Christmas tree built with Three.js." />
 <style>
   :root{
@@ -486,32 +486,35 @@ const root = new THREE.Group();
 scene.add(root);
 
 const TREE_H = 26;
-const TREE_R = 8.6;
+const TREE_R = 6.6;   // 收窄：贴近参考图那种瘦高锥形
 
-/* ---------------- 六层塔式树形（由小到大堆叠） ---------------- */
+/* ---------------- 六层树形：整体沿参考图的瘦长锥面，每层底部带一点外扩 ---------------- */
 const TIERS = 6;
 const TIER_STEP = TREE_H / TIERS;   // 每层高度
-const TIER_OVER = 1.16;             // 每层向上叠压的比例，层与层之间咬合
-const TIER_RATIO = 0.795;           // 上一层底半径 = 下一层 × 该系数
-const TIER_R = [];                  // 索引 0 = 最底层（最大）
-for (let i = 0; i < TIERS; i++) TIER_R.push(TREE_R * Math.pow(TIER_RATIO, i));
+const FLARE = 0.055;                // 每层基部外扩幅度（形成层与层的“裙边”）
+const FLARE_DECAY = 4.4;            // 外扩向层顶衰减的速度
 
+/* 参考图的母轮廓：一整个瘦长圆锥 */
+function coneRadiusAt(y) {
+  const t = Math.max(0, Math.min(1, y / TREE_H));
+  return TREE_R * Math.pow(1 - t, 0.92);
+}
 function tierBaseY(i) { return i * TIER_STEP; }
-function tierTopY(i) { return Math.min(TREE_H, tierBaseY(i) + TIER_STEP * TIER_OVER); }
+function tierIndexAt(y) {
+  return Math.min(TIERS - 1, Math.max(0, Math.floor(y / TIER_STEP)));
+}
+/* 第 i 层在高度 y 处的半径：母锥 × 层底外扩 */
 function tierRadiusAt(i, y) {
-  const h = tierTopY(i) - tierBaseY(i);
-  if (h <= 0) return 0;
-  const lt = Math.max(0, Math.min(1, (y - tierBaseY(i)) / h));
-  return TIER_R[i] * Math.pow(1 - lt, 0.86);
+  const lt = Math.max(0, Math.min(1, (y - i * TIER_STEP) / TIER_STEP));
+  return coneRadiusAt(y) * (1 + FLARE * Math.exp(-lt * FLARE_DECAY));
 }
-/* 任意高度处的树体半径（取该高度所有层的最大轮廓） */
+/* 任意高度处的树体半径（外形与参考图一致，只有层底略微鼓出） */
 function treeRadiusAt(y) {
-  let r = 0;
-  for (let i = 0; i < TIERS; i++) {
-    if (y >= tierBaseY(i) && y <= tierTopY(i)) r = Math.max(r, tierRadiusAt(i, y));
-  }
-  return r;
+  if (y < 0 || y > TREE_H) return 0;
+  return tierRadiusAt(tierIndexAt(y), y);
 }
+/* 每层底缘的外扩半径 */
+function tierLipRadius(i) { return coneRadiusAt(i * TIER_STEP) * (1 + FLARE); }
 
 /* ---------------- 分散 / 重组 注册 ---------------- */
 const dispersables = [];
@@ -540,12 +543,12 @@ function buildShell({ count, size, opacity, hue, sat, light }) {
   /* 按每层侧面积分配粒子，底层最多 */
   const weights = [];
   let wsum = 0;
-  for (let i = 0; i < TIERS; i++) { const w = TIER_R[i] * 0.9 + 1; weights.push(w); wsum += w; }
+  for (let i = 0; i < TIERS; i++) { const w = tierLipRadius(i) * 0.9 + 1; weights.push(w); wsum += w; }
 
   let idx = 0;
   for (let i = 0; i < TIERS; i++) {
     const n = (i === TIERS - 1) ? (count - idx) : Math.floor(count * weights[i] / wsum);
-    const y0 = tierBaseY(i), y1 = tierTopY(i);
+    const y0 = tierBaseY(i), y1 = Math.min(TREE_H, (i + 1) * TIER_STEP);
     for (let k = 0; k < n; k++) {
       const y = y0 + Math.pow(Math.random(), 1.22) * (y1 - y0);
       const edge = Math.pow(Math.random(), 0.34);       // 偏向外缘 → 轮廓更清楚
@@ -586,7 +589,7 @@ function buildTierRims() {
   for (let i = 0; i < TIERS; i++) {
     for (let pass = 0; pass < 2; pass++) {
       const y = tierBaseY(i) + pass * 0.42;
-      const rr = TIER_R[i] * (pass === 0 ? 1.0 : 0.965);
+      const rr = tierLipRadius(i) * (pass === 0 ? 1.0 : 0.955);
       for (let k = 0; k < perRing; k++) {
         const a = (k / perRing) * TAU + Math.random() * 0.01;
         const jitter = 1 + (Math.random() - 0.5) * 0.014;
@@ -603,8 +606,8 @@ function buildTierRims() {
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('color',    new THREE.BufferAttribute(col, 3));
   const pts = new THREE.Points(geo, new THREE.PointsMaterial({
-    size: 0.19, map: DOT_TEX, vertexColors: true,
-    transparent: true, opacity: 0.68, depthWrite: false,
+    size: 0.15, map: DOT_TEX, vertexColors: true,
+    transparent: true, opacity: 0.40, depthWrite: false,
     blending: THREE.AdditiveBlending, sizeAttenuation: true
   }));
   registerDispersable(pts, { spread: 15, rise: 3 });
@@ -622,10 +625,10 @@ function buildTierBrims() {
     const y0 = tierBaseY(i);
     for (let k = 0; k < perTier; k++) {
       const a = Math.random() * TAU;
-      const rj = 0.80 + Math.random() * 0.20;
-      const rad = TIER_R[i] * rj * (1 - Math.random() * 0.04);
-      /* 外缘下垂、内侧略抬：形成有厚度、微微下垂的枝层，而不是平板 */
-      const droop = 0.28 - 1.05 * rj;
+      const rj = 0.58 + Math.random() * 0.40;
+      const rad = tierLipRadius(i) * rj * (1 - Math.random() * 0.04);
+      /* 外缘明显下垂：形成贴着锥面的软裙边，而不是横向的平板圆环 */
+      const droop = -0.10 - 0.95 * rj;
       pos[idx * 3]     = Math.cos(a) * rad;
       pos[idx * 3 + 1] = y0 + droop + (Math.random() - 0.5) * 0.18;
       pos[idx * 3 + 2] = Math.sin(a) * rad;
