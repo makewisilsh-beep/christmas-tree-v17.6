@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-<title>Christmas Tree · v24.0 实拍极光 · 无阴影地面 · 大范围落雪</title>
+<title>Christmas Tree · v25.0 实拍极光 · 自由缩放</title>
 <meta name="description" content="An aurora-night 3D Christmas tree built with Three.js." />
 <style>
   :root{
@@ -94,6 +94,27 @@
   #uploadBtn:hover, #dispBtn:hover{ background:rgba(34,62,96,.75); }
   #fileInput{ display:none; }
 
+  /* 缩放控件 */
+  #zoomCtl{
+    position:fixed; left:18px; bottom:78px; z-index:6;
+    display:flex; flex-direction:column; gap:8px;
+  }
+  #zoomCtl button{
+    width:42px; height:42px; border-radius:14px; padding:0;
+    border:1px solid var(--stroke);
+    background:rgba(18,38,62,.62); backdrop-filter:blur(8px);
+    color:#e9f4ff; font-family:"Noto Sans SC",-apple-system,"Segoe UI",sans-serif;
+    font-size:17px; line-height:1; cursor:pointer;
+    box-shadow:0 4px 18px rgba(0,0,0,.35);
+    transition:background .18s ease, transform .12s ease;
+  }
+  #zoomCtl button:hover{ background:rgba(34,62,96,.78); }
+  #zoomCtl button:active{ transform:scale(.94); }
+  @media (max-width:720px){
+    #zoomCtl{ left:12px; bottom:70px; gap:6px; }
+    #zoomCtl button{ width:38px; height:38px; border-radius:12px; font-size:16px; }
+  }
+
   /* 轻提示 */
   #toast{
     position:fixed; top:13vh; left:50%; transform:translateX(-50%);
@@ -157,6 +178,11 @@
 
 <button id="dispBtn">✨ 分散</button>
 <button id="uploadBtn">📷 上传照片</button>
+<div id="zoomCtl">
+  <button id="zoomIn" title="放大">＋</button>
+  <button id="zoomOut" title="缩小">－</button>
+  <button id="zoomReset" title="还原视野">⟲</button>
+</div>
 <input type="file" id="fileInput" accept="image/*" multiple />
 <div id="toast"></div>
 
@@ -170,7 +196,7 @@
   </div>
 </div>
 
-<div class="hint">拖拽旋转 · 滚轮缩放 · 双击复位 · 点击照片球放大查看 · 按钮可分散/重组</div>
+<div class="hint">拖拽旋转 · 滚轮/双指/按钮缩放 · 双击复位 · 点击照片球放大查看 · 按钮可分散/重组</div>
 
 <div id="fallback">
   <div class="t">🎄</div>
@@ -252,7 +278,9 @@ scene.add(bgPlane);
 
 function fitBackdrop() {
   const vFov = camera.fov * Math.PI / 180;
-  const h = 2 * BG_DIST * Math.tan(vFov / 2) * 1.06;  // 略放大，避免缩放时露边
+  /* 按相机到背景板的真实距离铺满，缩放过程中始终满屏 */
+  const dist = Math.max(12, camera.position.z - bgPlane.position.z);
+  const h = 2 * dist * Math.tan(vFov / 2) * 1.06;
   const w = h * camera.aspect;
   bgPlane.scale.set(w, h, 1);
   /* cover：按宽度裁切，保持原图比例 */
@@ -1023,6 +1051,26 @@ composer.addPass(new OutputPass());
 let dragging = false, lastX = 0, lastY = 0;
 let rotY = 0, rotX = 0, velY = 0, targetRotX = 0;
 let moved = 0;
+
+/* 缩放：userZoom=1 为默认视野，数值越大离得越近（更放大） */
+const ZOOM_MIN = 0.5, ZOOM_MAX = 2.2;
+let userZoom = 1;
+function setZoom(z) {
+  userZoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, z));
+  /* 立即搬到相机上并渲染一帧：后台标签页/单帧环境下也能立刻看到缩放 */
+  camDist = CAM_HOME.dist / userZoom;
+  camera.position.z = camDist;
+  camera.lookAt(0, CAM_HOME.lookY, 0);
+  fitBackdrop();
+  try { composer.render(); } catch (e) {}
+}
+const pointers = new Map();
+let pinchStart = 0, pinchBaseZoom = 1;
+function pinchDistance() {
+  const p = [...pointers.values()];
+  if (p.length < 2) return 0;
+  return Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y);
+}
 const autoSpeed = 0.0016;
 
 /* ---------------- 分散 / 重组 状态 ---------------- */
@@ -1050,11 +1098,27 @@ function pickPhoto(e) {
 }
 
 canvas.addEventListener('pointerdown', e => {
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pointers.size === 2) {
+    /* 双指开始：进入捏合缩放，暂停旋转 */
+    pinchStart = pinchDistance();
+    pinchBaseZoom = userZoom;
+    dragging = false;
+    canvas.classList.remove('dragging');
+    return;
+  }
   dragging = true; lastX = e.clientX; lastY = e.clientY; moved = 0;
   canvas.classList.add('dragging');
   canvas.setPointerCapture(e.pointerId);
 });
 canvas.addEventListener('pointermove', e => {
+  if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+  if (pointers.size >= 2 && pinchStart > 0) {
+    const d = pinchDistance();
+    if (d > 0) setZoom(pinchBaseZoom * (d / pinchStart));
+    return;
+  }
   if (!dragging) return;
   const dx = e.clientX - lastX, dy = e.clientY - lastY;
   lastX = e.clientX; lastY = e.clientY;
@@ -1064,13 +1128,17 @@ canvas.addEventListener('pointermove', e => {
   targetRotX = Math.max(-0.42, Math.min(0.42, targetRotX + dy * 0.0022));
 });
 const endDrag = e => {
+  if (e && e.pointerId !== undefined) {
+    pointers.delete(e.pointerId);
+    if (pointers.size < 2) pinchStart = 0;
+  }
   if (!dragging) return;
   dragging = false;
   canvas.classList.remove('dragging');
   if (e && e.pointerId !== undefined && canvas.hasPointerCapture && canvas.hasPointerCapture(e.pointerId)) {
     canvas.releasePointerCapture(e.pointerId);
   }
-  if (e && moved < 6) {
+  if (e && moved < 6 && pointers.size === 0) {
     const slot = pickPhoto(e);
     if (slot) openViewer(slot);
   }
@@ -1080,11 +1148,18 @@ canvas.addEventListener('pointercancel', endDrag);
 
 canvas.addEventListener('wheel', e => {
   e.preventDefault();
-  camDist = Math.max(20, Math.min(72, camDist + e.deltaY * 0.028));
+  setZoom(userZoom * Math.exp(-e.deltaY * 0.0015));
 }, { passive: false });
 
 canvas.addEventListener('dblclick', () => {
-  rotY = 0; velY = 0; targetRotX = 0; camDist = CAM_HOME.dist;
+  rotY = 0; velY = 0; targetRotX = 0; userZoom = 1;
+});
+
+document.getElementById('zoomIn').addEventListener('click', () => setZoom(userZoom * 1.2));
+document.getElementById('zoomOut').addEventListener('click', () => setZoom(userZoom / 1.2));
+document.getElementById('zoomReset').addEventListener('click', () => {
+  setZoom(1); rotY = 0; velY = 0; targetRotX = 0;
+  toast('视野已还原');
 });
 
 /* ---------------- 尺寸自适应 ---------------- */
@@ -1134,9 +1209,8 @@ function animate() {
     d.points.geometry.attributes.position.needsUpdate = true;
   }
 
-  const targetDist = dispersed ? 64 : CAM_HOME.dist;
-  camDist += (targetDist - camDist) * 0.03;
-
+  const targetDist = (dispersed ? 64 : CAM_HOME.dist) / userZoom;
+  camDist += (targetDist - camDist) * 0.10;
   const pulse = 1 + Math.sin(t * 1.9) * 0.07;
   star.scale.set(4.0 * pulse * vis, 4.0 * pulse * vis, 1);
   starMat.opacity = (0.78 + Math.sin(t * 2.4) * 0.10) * vis;
@@ -1210,6 +1284,7 @@ function animate() {
   camera.position.z += (camDist - camera.position.z) * 0.08;
   camera.position.y = CAM_HOME.height + Math.sin(t * 0.35) * 0.5;
   camera.lookAt(0, CAM_HOME.lookY, 0);
+  fitBackdrop();
 
   composer.render();
   requestAnimationFrame(animate);
