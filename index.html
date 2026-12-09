@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-<title>Christmas Tree · v22.0 极光雪夜 · 礼物盒 · 照片放大</title>
+<title>Christmas Tree · v23.0 北极极光 · 落雪围树 · 照片管理</title>
 <meta name="description" content="An aurora-night 3D Christmas tree built with Three.js." />
 <style>
   :root{
@@ -14,7 +14,9 @@
   html,body{
     margin:0; padding:0; height:100%; overflow:hidden;
     background:
-      radial-gradient(130% 100% at 50% 10%, #0a1830 0%, #061022 42%, #02070f 74%, #010308 100%);
+      radial-gradient(120% 62% at 28% 0%, rgba(52,211,153,.24) 0%, rgba(45,212,191,.10) 34%, rgba(0,0,0,0) 72%),
+      radial-gradient(120% 62% at 74% 4%, rgba(167,139,250,.22) 0%, rgba(56,189,248,.09) 38%, rgba(0,0,0,0) 74%),
+      linear-gradient(180deg, #0a1d33 0%, #071526 38%, #040c18 70%, #020710 100%);
     color:#e9eef7;
     font-family:"Noto Serif SC","Songti SC","Source Han Serif SC",Georgia,"Times New Roman",serif;
     -webkit-font-smoothing:antialiased;
@@ -60,22 +62,28 @@
     color:rgba(203,220,245,.30);
   }
 
-  /* 顶部赠送标题 */
+  /* 顶部赠送标题（靠左留白） */
   .dedication{
-    position:fixed; top:clamp(14px,4.5vh,34px); left:0; right:0;
-    text-align:center; z-index:5; pointer-events:none; padding:0 20px;
+    position:fixed; top:clamp(18px,5vh,38px); left:6vw; right:auto;
+    text-align:left; z-index:5; pointer-events:none; padding:0;
   }
   .dedication span{
     font-family:Georgia,"Times New Roman","Noto Serif SC",serif;
     font-style:italic; font-weight:500;
-    font-size:clamp(18px,2.6vw,30px); letter-spacing:.08em;
+    font-size:clamp(20px,3vw,34px); letter-spacing:.08em;
     color:#f2f9ff;
     text-shadow:0 0 18px rgba(170,215,255,.40), 0 0 40px rgba(120,180,255,.20);
+  }
+  .dedication em{
+    font-style:italic; font-weight:700;
+    font-size:1.55em; letter-spacing:.04em;
+    color:#ffffff;
+    text-shadow:0 0 22px rgba(190,230,255,.60), 0 0 48px rgba(120,190,255,.28);
   }
 
   /* 上传按钮 */
   #uploadBtn, #dispBtn{
-    position:fixed; bottom:18px; z-index:6;
+    position:fixed; bottom:78px; z-index:6;
     display:inline-flex; align-items:center; gap:8px;
     padding:10px 16px; border-radius:999px;
     border:1px solid var(--stroke);
@@ -143,7 +151,7 @@
 <canvas id="scene"></canvas>
 <div class="vignette"></div>
 
-<div class="dedication"><span>to：ZHR</span></div>
+<div class="dedication"><span>to：<em>ZHR</em></span></div>
 
 <div class="titlebar">
   <h1>Merry Christmas</h1>
@@ -160,6 +168,7 @@
   <img id="viewerImg" alt="照片" />
   <div class="viewer-actions">
     <button id="viewerReplace">📷 更换照片</button>
+    <button id="viewerDelete">🗑 删除照片</button>
     <button id="viewerClose">✕ 关闭</button>
   </div>
 </div>
@@ -203,9 +212,9 @@ try {
 }
 
 /* =========================================================
-   christmas-tree v22.0 · 极光雪夜 · 礼物盒 · 照片放大
+   christmas-tree v23.0 · 北极极光 · 落雪围树 · 照片管理
    白色闪钻点云树体 + 亮白螺旋花环 + 金铃铛 + 彩球 + 雪花 + 礼物盒
-   + 极光背景 + 远山 + 冰面光环 + 星芒粒子 + 飘雪
+   + 北极极光背景 + 远山 + 冰面光环 + 星芒粒子 + 飘雪 + 地面积雪
    ========================================================= */
 
 const TAU = Math.PI * 2;
@@ -339,16 +348,17 @@ function auroraTexture() {
   c.width = w; c.height = h;
   const g = c.getContext('2d');
   const bands = [
-    { color: 'rgba(53,232,166,', y: h * 0.55, amp: 18, w: 70, phase: 0 },
-    { color: 'rgba(180,124,232,', y: h * 0.40, amp: 14, w: 56, phase: 2.1 },
-    { color: 'rgba(57,200,216,', y: h * 0.66, amp: 16, w: 64, phase: 4.0 }
+    { color: 'rgba(52,211,153,', y: h * 0.58, amp: 20, w: 72, phase: 0 },
+    { color: 'rgba(45,212,191,', y: h * 0.70, amp: 16, w: 60, phase: 1.4 },
+    { color: 'rgba(167,139,250,', y: h * 0.36, amp: 15, w: 54, phase: 2.6 },
+    { color: 'rgba(56,189,248,', y: h * 0.48, amp: 17, w: 62, phase: 4.1 }
   ];
   bands.forEach(b => {
     for (let x = 0; x <= w; x += 8) {
       const yy = b.y + Math.sin(x * 0.02 + b.phase) * b.amp;
       const grad = g.createLinearGradient(x, yy - b.w, x, yy + b.w);
       grad.addColorStop(0, b.color + '0)');
-      grad.addColorStop(0.5, b.color + '0.30)');
+      grad.addColorStop(0.5, b.color + '0.34)');
       grad.addColorStop(1, b.color + '0)');
       g.fillStyle = grad;
       g.beginPath();
@@ -703,6 +713,15 @@ function applyPhoto(slot, dataUrl) {
   img.onerror = () => toast('图片解析失败，请换一张试试');
   img.src = dataUrl;
 }
+function clearPhoto(slot) {
+  if (slot.tex) slot.tex.dispose();
+  slot.tex = null;
+  slot.dataUrl = '';
+  slot.rawUrl = '';
+  slot.spr.material.map = PLACEHOLDER_TEX;
+  slot.spr.material.needsUpdate = true;
+  savePhotos();
+}
 function restorePhotos() {
   let arr = [];
   try { arr = JSON.parse(localStorage.getItem(STORE_KEY) || '[]'); } catch (e) {}
@@ -757,6 +776,7 @@ const viewer = document.getElementById('viewer');
 const viewerImg = document.getElementById('viewerImg');
 const viewerClose = document.getElementById('viewerClose');
 const viewerReplace = document.getElementById('viewerReplace');
+const viewerDelete = document.getElementById('viewerDelete');
 let viewerSlot = null;
 
 function openViewer(slot) {
@@ -776,8 +796,14 @@ viewerReplace.addEventListener('click', () => {
   pendingSlot = viewerSlot;
   fileInput.click();
 });
+viewerDelete.addEventListener('click', () => {
+  if (!viewerSlot) return;
+  clearPhoto(viewerSlot);
+  closeViewer();
+  const left = photoSlots.filter(x => x.dataUrl).length;
+  toast(`照片已删除（${left}/${PHOTO_N}）`);
+});
 window.addEventListener('keydown', e => { if (e.key === 'Escape') closeViewer(); });
-window.__xmas = { photoSlots, camera, openViewer, THREE };
 
 restorePhotos();
 
@@ -865,9 +891,9 @@ root.add(starParticles);
 const auroras = [];
 const auroraTex = auroraTexture();
 const AURORA_SPOTS = [
-  { x: -10, y: 32, z: -34, scale: [72, 17], opacity: 0.26, phase: 0 },
-  { x:  12, y: 34, z: -36, scale: [66, 15], opacity: 0.20, phase: 1.6 },
-  { x:   0, y: 28, z: -38, scale: [80, 14], opacity: 0.15, phase: 3.1 }
+  { x: -10, y: 32, z: -34, scale: [78, 19], opacity: 0.34, phase: 0 },
+  { x:  12, y: 34, z: -36, scale: [70, 16], opacity: 0.26, phase: 1.6 },
+  { x:   0, y: 28, z: -38, scale: [86, 15], opacity: 0.20, phase: 3.1 }
 ];
 AURORA_SPOTS.forEach(sp => {
   const m = new THREE.SpriteMaterial({
@@ -931,6 +957,34 @@ const groundGlow = new THREE.Sprite(new THREE.SpriteMaterial({
 groundGlow.position.set(0, -2.0, 0);
 groundGlow.scale.set(40, 12, 1);
 scene.add(groundGlow);
+
+/* ---------------- 地面积雪：随时间铺满树周围一圈 ---------------- */
+const SNOW_FILL_N = 700;
+const settlePos = new Float32Array(SNOW_FILL_N * 3);
+for (let i = 0; i < SNOW_FILL_N; i++) {
+  const ang = Math.random() * TAU;
+  const rad = 6.0 + Math.pow(Math.random(), 0.6) * 9.5;
+  settlePos[i * 3]     = Math.cos(ang) * rad;
+  settlePos[i * 3 + 1] = -0.82 + Math.random() * 0.18;
+  settlePos[i * 3 + 2] = Math.sin(ang) * rad;
+}
+const settleGeo = new THREE.BufferGeometry();
+settleGeo.setAttribute('position', new THREE.BufferAttribute(settlePos, 3));
+const settleMat = new THREE.PointsMaterial({
+  size: 0.55, map: FLAKE_TEX, color: 0xeaf6ff,
+  transparent: true, opacity: 0, depthWrite: false,
+  blending: THREE.AdditiveBlending, sizeAttenuation: true
+});
+const settlePts = new THREE.Points(settleGeo, settleMat);
+scene.add(settlePts);
+
+const snowDisc = new THREE.Mesh(
+  new THREE.CircleGeometry(15.5, 64),
+  new THREE.MeshBasicMaterial({ color: 0xcfe6f5, transparent: true, opacity: 0, depthWrite: false })
+);
+snowDisc.rotation.x = -Math.PI / 2;
+snowDisc.position.y = -0.93;
+scene.add(snowDisc);
 
 /* ---------------- 冷色光斑 ---------------- */
 const BOKEH_N = 90;
@@ -1008,14 +1062,18 @@ dispBtn.addEventListener('click', () => {
   toast(dispersed ? '雪花已散作星尘云团' : '星尘重新聚拢成树');
 });
 
-const raycaster = new THREE.Raycaster();
-const pointer = new THREE.Vector2();
 function pickPhoto(e) {
-  pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
-  pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
-  raycaster.setFromCamera(pointer, camera);
-  const hits = raycaster.intersectObjects(photoSlots.map(s => s.spr), false);
-  return hits.length ? photoSlots.find(s => s.spr === hits[0].object) : null;
+  /* 屏幕空间就近命中：投影每个照片球到屏幕坐标，取点击 34px 内最近的一颗 */
+  const sx = e.clientX, sy = e.clientY;
+  let best = null, bestD = 34;
+  for (const s of photoSlots) {
+    const p = s.spr.getWorldPosition(new THREE.Vector3()).project(camera);
+    const px = (p.x + 1) / 2 * window.innerWidth;
+    const py = (1 - p.y) / 2 * window.innerHeight;
+    const d = Math.hypot(px - sx, py - sy);
+    if (d < bestD) { bestD = d; best = s; }
+  }
+  return best;
 }
 
 canvas.addEventListener('pointerdown', e => {
@@ -1175,6 +1233,11 @@ function animate() {
     }
     layer.geometry.attributes.position.needsUpdate = true;
   }
+
+  /* 地面积雪随时间逐渐铺满树周围一圈 */
+  const snowEase = 1 - Math.pow(1 - Math.min(1, t / 70), 3);
+  snowDisc.material.opacity = 0.34 * snowEase;
+  settleMat.opacity = 0.85 * snowEase;
 
   camera.position.x += (0 - camera.position.x) * 0.08;
   camera.position.z += (camDist - camera.position.z) * 0.08;
