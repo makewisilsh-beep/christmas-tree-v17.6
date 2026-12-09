@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-<title>Christmas Tree · v25.0 实拍极光 · 自由缩放</title>
+<title>Christmas Tree · v26.0 翡翠极光 · 自由缩放</title>
 <meta name="description" content="An aurora-night 3D Christmas tree built with Three.js." />
 <style>
   :root{
@@ -259,9 +259,9 @@ camera.position.set(0, CAM_HOME.height, CAM_HOME.dist);
 camera.lookAt(0, CAM_HOME.lookY, 0);
 
 /* ---------------- 极光背景板：使用实拍极光图铺满画面（cover 裁切，不变形） ---------------- */
-const BG_URL = 'https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/Q4AxbqMTYo1G8dxEq0zct3oCn6g';
+const BG_URL = 'https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/LvbAbZ8k8oBmgixeylvcC7IWnld';
 const BG_DIST = 96;            // 背景板距相机的深度
-const BG_ASPECT = 2380 / 780;  // 原图宽高比
+const BG_ASPECT = 1911 / 890;  // 原图宽高比
 const bgTex = new THREE.TextureLoader().load(BG_URL,
   () => {
     bgTex.needsUpdate = true;
@@ -944,23 +944,7 @@ root.add(starParticles);
 
 /* ---------------- 极光背景：使用实拍极光图（CSS 背景），此处不再叠加 3D 色带 ---------------- */
 
-/* ---------------- 远山剪影 ---------------- */
-function makeRidge(z, baseY, color, peak, opacity) {
-  const pts = [];
-  let x = -34;
-  while (x < 34) {
-    pts.push(new THREE.Vector3(x, baseY, z));
-    const h = 2 + Math.random() * peak;
-    x += 4 + Math.random() * 5;
-    pts.push(new THREE.Vector3(x, baseY + h, z));
-  }
-  const geo = new THREE.BufferGeometry().setFromPoints(pts);
-  return new THREE.Line(geo, new THREE.LineBasicMaterial({
-    color, transparent: true, opacity
-  }));
-}
-scene.add(makeRidge(-28, -1.0, 0x16293f, 4.5, 0.9));
-scene.add(makeRidge(-23, -1.0, 0x1c3450, 3.0, 0.75));
+/* ---------------- 远山剪影：已移除（改用实拍极光图中的真实山脊与湖面） ---------------- */
 
 /* ---------------- 冰面与光环：已移除（不保留树下的圆形阴影） ---------------- */
 
