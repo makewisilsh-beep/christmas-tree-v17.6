@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-<title>Christmas Tree · v20.0 极光雪夜 · 照片球</title>
+<title>Christmas Tree · v21.0 极光雪夜 · 照片球 · 分散重组</title>
 <meta name="description" content="An aurora-night 3D Christmas tree built with Three.js." />
 <style>
   :root{
@@ -74,8 +74,8 @@
   }
 
   /* 上传按钮 */
-  #uploadBtn{
-    position:fixed; right:18px; bottom:18px; z-index:6;
+  #uploadBtn, #dispBtn{
+    position:fixed; bottom:18px; z-index:6;
     display:inline-flex; align-items:center; gap:8px;
     padding:10px 16px; border-radius:999px;
     border:1px solid var(--stroke);
@@ -84,7 +84,9 @@
     font-size:13px; letter-spacing:.06em; cursor:pointer;
     box-shadow:0 4px 18px rgba(0,0,0,.35);
   }
-  #uploadBtn:hover{ background:rgba(34,62,96,.75); }
+  #uploadBtn{ right:18px; }
+  #dispBtn{ right:138px; }
+  #uploadBtn:hover, #dispBtn:hover{ background:rgba(34,62,96,.75); }
   #fileInput{ display:none; }
 
   /* 轻提示 */
@@ -121,11 +123,12 @@
   <p>Aurora Night</p>
 </div>
 
+<button id="dispBtn">✨ 分散</button>
 <button id="uploadBtn">📷 上传照片</button>
 <input type="file" id="fileInput" accept="image/*" multiple />
 <div id="toast"></div>
 
-<div class="hint">拖拽旋转 · 滚轮缩放 · 双击复位 · 点击照片球可换图</div>
+<div class="hint">拖拽旋转 · 滚轮缩放 · 双击复位 · 点击照片球可换图 · 按钮可分散/重组</div>
 
 <div id="fallback">
   <div class="t">🎄</div>
@@ -164,7 +167,7 @@ try {
 }
 
 /* =========================================================
-   christmas-tree v19.0 · 极光雪夜
+   christmas-tree v21.0 · 极光雪夜 · 分散/重组
    白色闪钻点云树体 + 亮白螺旋花环 + 金铃铛 + 彩球 + 雪花
    + 极光背景 + 远山 + 冰面光环 + 星芒粒子 + 飘雪
    ========================================================= */
@@ -384,6 +387,24 @@ scene.add(root);
 const TREE_H = 26;
 const TREE_R = 8.6;
 
+/* ---------------- 分散 / 重组 注册 ---------------- */
+const dispersables = [];
+function registerDispersable(points, { spread = 16, rise = 4 } = {}) {
+  const pos = points.geometry.attributes.position.array;
+  const origin = new Float32Array(pos);
+  const scatter = new Float32Array(pos.length);
+  const cy = TREE_H / 2;
+  for (let i = 0; i < pos.length; i += 3) {
+    const th = Math.random() * TAU;
+    const ph = Math.acos(2 * Math.random() - 1);
+    const r = spread * (0.55 + Math.random() * 0.85);
+    scatter[i]     = Math.sin(ph) * Math.cos(th) * r;
+    scatter[i + 1] = cy + Math.cos(ph) * r * 0.8 + rise;
+    scatter[i + 2] = Math.sin(ph) * Math.sin(th) * r;
+  }
+  dispersables.push({ points, origin, scatter });
+}
+
 /* ---------------- 树体：白色闪钻点云 ---------------- */
 function buildShell({ count, size, opacity, hue, sat, light }) {
   const pos = new Float32Array(count * 3);
@@ -408,11 +429,13 @@ function buildShell({ count, size, opacity, hue, sat, light }) {
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('color',    new THREE.BufferAttribute(col, 3));
 
-  return new THREE.Points(geo, new THREE.PointsMaterial({
+  const pts = new THREE.Points(geo, new THREE.PointsMaterial({
     size, map: DOT_TEX, vertexColors: true,
     transparent: true, opacity, depthWrite: false,
     blending: THREE.AdditiveBlending, sizeAttenuation: true
   }));
+  registerDispersable(pts);
+  return pts;
 }
 
 /* 主闪钻层：白中泛冰蓝 */
@@ -445,11 +468,13 @@ function buildSpiral({ count, turns, height, radius, hueFrom, hueTo, sat, light,
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('color',    new THREE.BufferAttribute(col, 3));
 
-  return new THREE.Points(geo, new THREE.PointsMaterial({
+  const pts = new THREE.Points(geo, new THREE.PointsMaterial({
     size, map: DOT_TEX, vertexColors: true,
     transparent: true, opacity, depthWrite: false,
     blending: THREE.AdditiveBlending, sizeAttenuation: true
   }));
+  registerDispersable(pts, { spread: 14, rise: 3 });
+  return pts;
 }
 
 /* 亮白花环主螺旋：宽亮的灯带 */
@@ -531,10 +556,11 @@ for (let i = 0; i < 9; i++) {
   const bell = makeBell(0.95 + Math.random() * 0.35);
   bell.position.set(Math.cos(angle) * rad, t * TREE_H, Math.sin(angle) * rad);
   root.add(bell);
-  bells.push({ mesh: bell, phase: Math.random() * TAU });
+  bells.push({ mesh: bell, phase: Math.random() * TAU, baseScale: bell.scale.x });
 }
 
 /* ---------------- 树上雪花晶体 ---------------- */
+const flakes = [];
 for (let i = 0; i < 16; i++) {
   const t = 0.18 + Math.random() * 0.62;
   const angle = Math.random() * TAU;
@@ -547,6 +573,7 @@ for (let i = 0; i < 16; i++) {
   flake.scale.set(s, s, 1);
   flake.position.set(Math.cos(angle) * rad, t * TREE_H, Math.sin(angle) * rad);
   root.add(flake);
+  flakes.push({ spr: flake, base: s, baseOpacity: 0.62 });
 }
 
 /* ---------------- 照片球（15 个可上传图片） ---------------- */
@@ -875,6 +902,16 @@ let rotY = 0, rotX = 0, velY = 0, targetRotX = 0;
 let moved = 0;
 const autoSpeed = 0.0016;
 
+/* ---------------- 分散 / 重组 状态 ---------------- */
+let dispersed = false;
+let disp = 0;            // 0 聚拢 → 1 散开
+const dispBtn = document.getElementById('dispBtn');
+dispBtn.addEventListener('click', () => {
+  dispersed = !dispersed;
+  dispBtn.textContent = dispersed ? '🎄 重组' : '✨ 分散';
+  toast(dispersed ? '雪花已散作星尘云团' : '星尘重新聚拢成树');
+});
+
 const raycaster = new THREE.Raycaster();
 const pointer = new THREE.Vector2();
 function pickPhoto(e) {
@@ -955,29 +992,53 @@ function animate() {
   root.rotation.x = rotX * 0.55;
   root.position.y = Math.sin(t * 0.7) * 0.12;
 
+  /* 分散/重组：平滑过渡到散开或聚拢 */
+  const targetDisp = dispersed ? 1 : 0;
+  disp += (targetDisp - disp) * Math.min(1, dt * 1.5);
+  const dispE = disp * disp * (3 - 2 * disp);
+  const vis = 1 - dispE;
+
+  for (const d of dispersables) {
+    const arr = d.points.geometry.attributes.position.array;
+    for (let i = 0; i < arr.length; i++) {
+      arr[i] = d.origin[i] + (d.scatter[i] - d.origin[i]) * dispE;
+    }
+    d.points.geometry.attributes.position.needsUpdate = true;
+  }
+
+  const targetDist = dispersed ? 64 : CAM_HOME.dist;
+  camDist += (targetDist - camDist) * 0.03;
+
   const pulse = 1 + Math.sin(t * 1.9) * 0.07;
-  star.scale.set(4.0 * pulse, 4.0 * pulse, 1);
-  starMat.opacity = 0.78 + Math.sin(t * 2.4) * 0.10;
-  starCore.intensity = 30 + Math.sin(t * 2.1) * 9;
+  star.scale.set(4.0 * pulse * vis, 4.0 * pulse * vis, 1);
+  starMat.opacity = (0.78 + Math.sin(t * 2.4) * 0.10) * vis;
+  starCore.intensity = (30 + Math.sin(t * 2.1) * 9) * vis;
 
   starParticleMat.uniforms.uTime.value = t;
   starParticles.rotation.y = Math.sin(t * 0.25) * 0.35;
-  starParticles.scale.setScalar(1 + Math.sin(t * 1.6) * 0.05);
+  starParticles.scale.setScalar((1 + Math.sin(t * 1.6) * 0.05) * (0.4 + 0.6 * vis));
 
   for (const o of ornaments) {
     const k = 0.72 + Math.sin(t * o.rate + o.phase) * 0.28;
-    o.mesh.scale.setScalar(o.base * (0.9 + k * 0.16));
-    o.glow.material.opacity = 0.22 + k * 0.30;
+    o.mesh.scale.setScalar(o.base * (0.9 + k * 0.16) * (0.35 + 0.65 * vis));
+    o.glow.material.opacity = (0.22 + k * 0.30) * vis;
     o.glow.scale.setScalar(1.1 + k * 0.45);
   }
 
   for (const b of bells) {
     b.mesh.rotation.z = Math.sin(t * 1.1 + b.phase) * 0.13;
+    b.mesh.scale.setScalar(b.baseScale * (0.35 + 0.65 * vis));
+  }
+
+  for (const f of flakes) {
+    f.spr.material.opacity = f.baseOpacity * vis;
+    f.spr.scale.setScalar(f.base * (0.4 + 0.6 * vis));
   }
 
   photoSlots.forEach((s, i) => {
     const k = 1 + Math.sin(t * 0.9 + i * 0.7) * 0.05;
-    s.spr.scale.set(1.35 * k, 1.35 * k, 1);
+    s.spr.scale.set(1.35 * k * vis, 1.35 * k * vis, 1);
+    s.spr.material.opacity = vis;
   });
 
   for (const a of auroras) {
